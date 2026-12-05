@@ -1,0 +1,1 @@
+api_doc=https://poe.ninja/docs/api
