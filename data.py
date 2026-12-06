@@ -16,7 +16,7 @@ class Item:
     icon: str | None
 
 
-def main():
+def get_items_priced() -> list[Item]:
     create_log_dirs()
     types: list[str] = [
         "Currency",
@@ -34,7 +34,9 @@ def main():
         "Verisium",
     ]
     items: list[Item] = get_items(types)
-    items = sort_and_normalize_values(items)
+    items = sort_normalize_and_scale_values(items)
+
+    return items
 
 
 def get_items(types_id: list[str]) -> list[Item]:
@@ -67,7 +69,7 @@ def get_items(types_id: list[str]) -> list[Item]:
     return item_values
 
 
-def sort_and_normalize_values(items: list[Item]) -> list[Item]:
+def sort_normalize_and_scale_values(items: list[Item]) -> list[Item]:
     print("Processing item values...")
     res_values: list[Item] = sorted(
         items,
@@ -75,8 +77,18 @@ def sort_and_normalize_values(items: list[Item]) -> list[Item]:
         reverse=True,
     )
 
+    NORMALIZE_BIAS: int = 1_000_000
+    normalize_scale: float = 0.0
+    for index, item in enumerate(res_values):
+        value: float = item.value
+        if index == 0:
+            normalize_scale = value
+
+        normalized_value: float = value * NORMALIZE_BIAS / normalize_scale
+        res_values[index].value = normalized_value
+
     with open(Path("logs", "items_objects.log"), "w") as file:
-        file.write(pformat(items, sort_dicts=False))
+        file.write(pformat(res_values, sort_dicts=False))
     return res_values
 
 
@@ -102,17 +114,18 @@ def get_type_json(league_id: str, type_id: str) -> Any:
         f"https://poe.ninja/poe2/api/economy/exchange/current/overview?league={league_id}&type={type_id}"
     )
 
-    print(f"Fetching {type_id.lower()} info...")
     try:
         response: req.Response = req.get(type_address, headers=headers, timeout=15)
-        print(response.status_code)
+
+        status_code: int = response.status_code
+        print(f"[{status_code}] Fetching {type_id.lower()} info...")
         response.raise_for_status()
 
-        if response.status_code == 304:
+        if status_code == 304:
             with open(Path(LOG_TYPES_PATH, f"{type_id.lower()}.log"), "r") as file:
                 return json.load(file)
 
-        elif response.status_code == 200:
+        elif status_code == 200:
             etags[type_id] = response.headers.get("ETag", "")
             with open("etags.json", "w") as file:
                 file.write(pretty_json(etags))
@@ -132,18 +145,20 @@ def get_league_id() -> Any:
     if league_etag:
         headers["If-None-Match"] = league_etag
 
-    print("Fetching current league info...")
     try:
         response: req.Response = req.get(
             leagues_info_address, headers=headers, timeout=15
         )
+
+        status_code: int = response.status_code
+        print(f"[{status_code}] Fetching current league info...")
         response.raise_for_status()
 
-        if response.status_code == 304:
+        if status_code == 304:
             with open(leagues_log_path, "r") as file:
                 return json.load(file)[0]["id"]
 
-        elif response.status_code == 200:
+        elif status_code == 200:
             etags["Leagues"] = response.headers.get("ETag", "")
             with open("etags.json", "w") as file:
                 file.write(pretty_json(etags))
@@ -178,4 +193,4 @@ def pretty_json(json_data: Any) -> str:
 
 
 if __name__ == "__main__":
-    main()
+    get_items_priced()
