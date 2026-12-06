@@ -10,7 +10,7 @@ PAGE_TEMPLATE: str = """<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
-<title>Items Pricing Chart</title>
+<title>Pricing Chart</title>
 <style>
     body { font-family: sans-serif; background: #1e1e1e; color: #ddd; margin: 0 auto; max-width: 900px; padding: 16px; }
     .row { display: flex; align-items: center; gap: 12px; height: 40px; }

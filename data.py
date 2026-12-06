@@ -12,6 +12,7 @@ MINUTES_COOLDOWN: int = 5
 USER_AGENT: str = "baerkanogue@gmail.com"
 
 is_cooldown_done: bool = False
+cooldown_error: str = "API cooldown while ressources not downloaded."
 
 
 @dataclass
@@ -129,9 +130,12 @@ def get_type_json(league_id: str, type_id: str) -> Any:
         f"https://poe.ninja/poe2/api/economy/exchange/current/overview?league={league_id}&type={type_id}"
     )
 
+    log_path: Path = Path(LOG_TYPES_PATH, f"{type_id.lower()}.log")
     if not is_cooldown_done:
+        if not log_path.exists():
+            raise Exception(cooldown_error)
         print(f"[COOLDOWN] Fetching {type_id.lower()} info...")
-        with open(Path(LOG_TYPES_PATH, f"{type_id.lower()}.log"), "r") as file:
+        with open(log_path, "r") as file:
             return json.load(file)
 
     try:
@@ -167,6 +171,8 @@ def get_league_id() -> Any:
         headers["User-Agent"] = USER_AGENT
 
     if not is_cooldown_done:
+        if not leagues_log_path.exists():
+            raise Exception(cooldown_error)
         print(f"[COOLDOWN] Fetching current league info...")
         with open(leagues_log_path, "r") as file:
             return json.load(file)[0]["id"]
@@ -232,7 +238,12 @@ def is_in_cooldown() -> bool:
         last_timestamp: float = float(file.read())
         if timestamp - last_timestamp < seconds_cooldown:
             next_valid_request: float = last_timestamp + seconds_cooldown
-            print(f"ERROR: Retry at this time: {time.ctime(next_valid_request)}")
+
+            global cooldown_error
+            error_message: str = f"Retry at this time: {time.ctime(next_valid_request)}"
+            cooldown_error += f"\n{error_message}"
+
+            print(f"ERROR: {error_message}")
             return True
 
         with open(time_log_path, "w") as file:
