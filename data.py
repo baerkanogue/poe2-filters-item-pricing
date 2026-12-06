@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 LOG_TYPES_PATH = Path("logs", "types")
 MINUTES_COOLDOWN: int = 5
+USER_AGENT: str = "baerkanogue@gmail.com"
 
 
 @dataclass
@@ -19,10 +20,11 @@ class Item:
 
 
 def get_items_priced() -> list[Item] | None:
+    create_log_dirs()
+
     if is_in_cooldown():
         return
 
-    create_log_dirs()
     types: list[str] = [
         "Currency",
         "Fragments",
@@ -38,8 +40,11 @@ def get_items_priced() -> list[Item] | None:
         "Breach",
         "Verisium",
     ]
+
     items: list[Item] = get_items(types)
     items = sort_normalize_and_scale_values(items)
+
+    get_icons(items)
 
     return items
 
@@ -114,6 +119,7 @@ def get_type_json(league_id: str, type_id: str) -> Any:
     headers: dict[str, str] = {}
     if type_etag:
         headers["If-None-Match"] = type_etag
+        headers["User-Agent"] = USER_AGENT
 
     type_address: str = (
         f"https://poe.ninja/poe2/api/economy/exchange/current/overview?league={league_id}&type={type_id}"
@@ -149,6 +155,7 @@ def get_league_id() -> Any:
     headers: dict[str, str] = {}
     if league_etag:
         headers["If-None-Match"] = league_etag
+        headers["User-Agent"] = USER_AGENT
 
     try:
         response: req.Response = req.get(
@@ -178,7 +185,7 @@ def get_league_id() -> Any:
 
 
 def create_log_dirs() -> None:
-    paths: list[Path] = [LOG_TYPES_PATH]
+    paths: list[Path] = [LOG_TYPES_PATH, Path("icons")]
     for path in paths:
         if not path.exists():
             os.makedirs(path)
@@ -212,11 +219,36 @@ def is_in_cooldown() -> bool:
         if timestamp - last_timestamp < seconds_cooldown:
             next_valid_request: float = last_timestamp + seconds_cooldown
             print(f"ERROR: Retry at this time: {time.ctime(next_valid_request)}")
-            return False
+            return True
 
         with open(time_log_path, "w") as file:
             file.write(str(timestamp))
-            return True
+            return False
+
+
+def get_icons(items: list[Item]) -> None:
+    icons_extension: str = ".png"
+
+    print("Downloading item icons...")
+    for item in items:
+        item_icon: str | None = item.icon
+        if not item_icon:
+            continue
+
+        icon_address: str = f"https://web.poecdn.com{item_icon}"
+        icon_path = Path("icons", f"{item.name}{icons_extension}")
+
+        if icon_path.exists():
+            continue
+
+        try:
+            response: req.Response = req.get(icon_address, timeout=15)
+            response.raise_for_status()
+
+            icon_path.write_bytes(response.content)
+
+        except req.HTTPError as error:
+            raise error
 
 
 if __name__ == "__main__":
