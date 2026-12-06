@@ -11,19 +11,22 @@ LOG_TYPES_PATH = Path("logs", "types")
 MINUTES_COOLDOWN: int = 5
 USER_AGENT: str = "baerkanogue@gmail.com"
 
+is_cooldown_done: bool = False
+
 
 @dataclass
 class Item:
-    name: str
+    id_name: str
+    pretty_name: str
     value: float
-    icon: str | None
+    icon: str | Path | None
 
 
 def get_items_priced() -> list[Item] | None:
+    global is_cooldown_done
     create_log_dirs()
 
-    if is_in_cooldown():
-        return
+    is_cooldown_done = not is_in_cooldown()
 
     types: list[str] = [
         "Currency",
@@ -68,7 +71,8 @@ def get_items(types_id: list[str]) -> list[Item]:
 
         for index, data in enumerate(type_json["lines"]):
             new_item: Item = Item(
-                name=data["id"],
+                id_name=data["id"],
+                pretty_name=type_json["items"][index]["name"],
                 value=convert_div_value(
                     data["primaryValue"], "exalted", divine_exchange_rate
                 ),
@@ -125,6 +129,11 @@ def get_type_json(league_id: str, type_id: str) -> Any:
         f"https://poe.ninja/poe2/api/economy/exchange/current/overview?league={league_id}&type={type_id}"
     )
 
+    if not is_cooldown_done:
+        print(f"[COOLDOWN] Fetching {type_id.lower()} info...")
+        with open(Path(LOG_TYPES_PATH, f"{type_id.lower()}.log"), "r") as file:
+            return json.load(file)
+
     try:
         response: req.Response = req.get(type_address, headers=headers, timeout=15)
 
@@ -156,6 +165,11 @@ def get_league_id() -> Any:
     if league_etag:
         headers["If-None-Match"] = league_etag
         headers["User-Agent"] = USER_AGENT
+
+    if not is_cooldown_done:
+        print(f"[COOLDOWN] Fetching current league info...")
+        with open(leagues_log_path, "r") as file:
+            return json.load(file)[0]["id"]
 
     try:
         response: req.Response = req.get(
@@ -231,12 +245,13 @@ def get_icons(items: list[Item]) -> None:
 
     print("Downloading item icons...")
     for item in items:
-        item_icon: str | None = item.icon
+        item_icon: str | Path | None = item.icon
         if not item_icon:
             continue
 
         icon_address: str = f"https://web.poecdn.com{item_icon}"
-        icon_path = Path("icons", f"{item.name}{icons_extension}")
+        icon_path = Path("icons", f"{item.id_name}{icons_extension}")
+        item.icon = icon_path
 
         if icon_path.exists():
             continue
