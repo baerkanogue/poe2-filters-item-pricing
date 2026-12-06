@@ -1,40 +1,83 @@
+import os
+import json
 import requests as req
 from typing import Any
+from pathlib import Path
+from pprint import pformat
 from dataclasses import dataclass
-import json
+
+LOG_TYPES_PATH = Path("logs", "types")
 
 
 @dataclass
-class Currency:
+class Item:
     name: str
     value: float
+    icon: str | None
 
 
 def main():
-    currency_data: Any = get_currency_data()
-    currency_json: Any = currency_data.json()
-    with open("log.txt", "w") as file:
-        file.write(pretty_json(currency_json))
+    create_log_dirs()
+    types: list[str] = [
+        "Currency",
+        "Fragments",
+        "Abyss",
+        "LineageSupportGems",
+        "Essences",
+        "SoulCores",
+        "Idols",
+        "Runes",
+        "Ritual",
+        "Expedition",
+        "Delirium",
+        "Breach",
+        "Verisium",
+    ]
+    items: list[Item] = get_items(types)
+    items = sort_and_normalize_values(items)
 
-    divine_exchange_rate: dict[str, float] = {
-        "exalted": currency_json["core"]["rates"]["exalted"],
-        "chaos": currency_json["core"]["rates"]["chaos"],
-    }
 
-    currency_values: dict[str, float] = {}
+def get_items(types_id: list[str]) -> list[Item]:
+    league_id: str = get_league_id()
+    item_values: list[Item] = []
+    divine_exchange_rate: dict[str, float] = {}
 
-    for data in currency_json["lines"]:
-        currency_values[str(data["id"])] = convert_div_value(
-            float(data["primaryValue"]),
-            "exalted",
-            divine_exchange_rate,
-        )
+    for type_id in types_id:
+        type_json: Any = get_type_json(league_id, type_id)
 
-    currency_values = dict(
-        sorted(currency_values.items(), key=lambda item: item[1], reverse=True)
+        if type_id == "Currency":
+            divine_exchange_rate = {
+                "exalted": type_json["core"]["rates"]["exalted"],
+                "chaos": type_json["core"]["rates"]["chaos"],
+            }
+
+        with open(types_log_path(f"{type_id}"), "w") as file:
+            file.write(pretty_json(type_json))
+
+        for index, data in enumerate(type_json["lines"]):
+            new_item: Item = Item(
+                name=data["id"],
+                value=convert_div_value(
+                    data["primaryValue"], "exalted", divine_exchange_rate
+                ),
+                icon=type_json["items"][index].get("image"),
+            )
+            item_values.append(new_item)
+
+    return item_values
+
+
+def sort_and_normalize_values(items: list[Item]) -> list[Item]:
+    print("Processing item values...")
+    res_values: list[Item] = sorted(
+        items,
+        key=lambda item: item.value,
+        reverse=True,
     )
 
-    print(currency_values)
+    with open(Path("logs", "items_objects.log"), "w") as file:
+        file.write(pformat(items, sort_dicts=False))
+    return res_values
 
 
 def convert_div_value(
@@ -43,35 +86,91 @@ def convert_div_value(
     return value * exchange_rate[new_type]
 
 
-def get_currency_data() -> Any:
-    league_id: str = get_league_id()
-    currency_address: str = (
-        f"https://poe.ninja/poe2/api/economy/exchange/current/overview?league={league_id}&type=Currency"
+def types_log_path(log_name: str) -> Path:
+    return Path("logs", "types", f"{log_name.lower()}.log")
+
+
+def get_type_json(league_id: str, type_id: str) -> Any:
+    etags: dict[str, str] = load_etags()
+    type_etag: str = etags.get(type_id, "")
+
+    headers: dict[str, str] = {}
+    if type_etag:
+        headers["If-None-Match"] = type_etag
+
+    type_address: str = (
+        f"https://poe.ninja/poe2/api/economy/exchange/current/overview?league={league_id}&type={type_id}"
     )
 
-    print("Fetching currency info...")
+    print(f"Fetching {type_id.lower()} info...")
     try:
-        currency_data: req.Response = req.get(currency_address, timeout=15)
-        currency_data.raise_for_status()
+        response: req.Response = req.get(type_address, headers=headers, timeout=15)
+        print(response.status_code)
+        response.raise_for_status()
+
+        if response.status_code == 304:
+            with open(Path(LOG_TYPES_PATH, f"{type_id.lower()}.log"), "r") as file:
+                return json.load(file)
+
+        elif response.status_code == 200:
+            etags[type_id] = response.headers.get("ETag", "")
+            with open("etags.json", "w") as file:
+                file.write(pretty_json(etags))
+            return response.json()
+
     except req.HTTPError as error:
         raise error
 
-    return currency_data
 
-
-def get_league_id() -> str:
+def get_league_id() -> Any:
+    etags: dict[str, str] = load_etags()
+    league_etag: str = etags.get("Leagues", "")
     leagues_info_address: str = "https://poe.ninja/poe2/api/economy/leagues"
+    leagues_log_path = Path("logs", "leagues.log")
+
+    headers: dict[str, str] = {}
+    if league_etag:
+        headers["If-None-Match"] = league_etag
 
     print("Fetching current league info...")
     try:
-        leagues_info: req.Response = req.get(leagues_info_address, timeout=15)
-        leagues_info.raise_for_status()
+        response: req.Response = req.get(
+            leagues_info_address, headers=headers, timeout=15
+        )
+        response.raise_for_status()
+
+        if response.status_code == 304:
+            with open(leagues_log_path, "r") as file:
+                return json.load(file)[0]["id"]
+
+        elif response.status_code == 200:
+            etags["Leagues"] = response.headers.get("ETag", "")
+            with open("etags.json", "w") as file:
+                file.write(pretty_json(etags))
+
+            with open(leagues_log_path, "w") as file:
+                file.write(pretty_json(response.json()))
+
+            return response.json()[0]["id"]
+
     except req.HTTPError as error:
         raise (error)
 
-    current_league_id: str = leagues_info.json()[0]["id"]
 
-    return current_league_id
+def create_log_dirs() -> None:
+    paths: list[Path] = [LOG_TYPES_PATH]
+    for path in paths:
+        if not path.exists():
+            os.makedirs(path)
+
+
+def load_etags() -> dict[str, str]:
+    etags_path = Path("etags.json")
+    if not etags_path.exists():
+        return {}
+
+    with open(etags_path, "r") as file:
+        return json.load(file)
 
 
 def pretty_json(json_data: Any) -> str:

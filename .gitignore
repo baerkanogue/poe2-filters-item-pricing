@@ -1,5 +1,6 @@
-log.txt
-
+log_*.txt
+logs/*
+logs/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
