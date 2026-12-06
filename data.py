@@ -1,4 +1,5 @@
 import os
+import time
 import json
 import requests as req
 from typing import Any
@@ -7,6 +8,7 @@ from pprint import pformat
 from dataclasses import dataclass
 
 LOG_TYPES_PATH = Path("logs", "types")
+MINUTES_COOLDOWN: int = 5
 
 
 @dataclass
@@ -16,7 +18,10 @@ class Item:
     icon: str | None
 
 
-def get_items_priced() -> list[Item]:
+def get_items_priced() -> list[Item] | None:
+    if is_in_cooldown():
+        return
+
     create_log_dirs()
     types: list[str] = [
         "Currency",
@@ -190,6 +195,28 @@ def load_etags() -> dict[str, str]:
 
 def pretty_json(json_data: Any) -> str:
     return json.dumps(json_data, indent=2)
+
+
+def is_in_cooldown() -> bool:
+    timestamp = time.time()
+    time_log_path = Path("logs", "time.log")
+    seconds_cooldown: int = MINUTES_COOLDOWN * 60
+
+    print(f"[{time.asctime()}] Starting execution...")
+    if not time_log_path.exists():
+        with open(time_log_path, "w") as file:
+            file.write(str(timestamp))
+
+    with open(time_log_path, "r") as file:
+        last_timestamp: float = float(file.read())
+        if timestamp - last_timestamp < seconds_cooldown:
+            next_valid_request: float = last_timestamp + seconds_cooldown
+            print(f"ERROR: Retry at this time: {time.ctime(next_valid_request)}")
+            return False
+
+        with open(time_log_path, "w") as file:
+            file.write(str(timestamp))
+            return True
 
 
 if __name__ == "__main__":
