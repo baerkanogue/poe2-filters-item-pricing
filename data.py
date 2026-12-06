@@ -233,10 +233,13 @@ def is_in_cooldown() -> bool:
     if not time_log_path.exists():
         with open(time_log_path, "w") as file:
             file.write(str(timestamp))
+            return False
 
     with open(time_log_path, "r") as file:
         last_timestamp: float = float(file.read())
-        if timestamp - last_timestamp < seconds_cooldown:
+        if (timestamp - last_timestamp < seconds_cooldown) and (
+            timestamp - last_timestamp != 0
+        ):
             next_valid_request: float = last_timestamp + seconds_cooldown
 
             global cooldown_error
