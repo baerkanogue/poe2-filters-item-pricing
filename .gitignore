@@ -1,6 +1,7 @@
 log_*.txt
 logs/*
 logs/
+etags*
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
