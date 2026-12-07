@@ -5,36 +5,23 @@ from pathlib import Path
 from urllib.parse import quote
 
 import data
+import page
 
-PAGE_TEMPLATE: str = """<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<title>Pricing Chart</title>
-<style>
-    body { font-family: sans-serif; background: #1e1e1e; color: #ddd; margin: 0 auto; max-width: 900px; padding: 16px; }
-    .row { display: flex; align-items: center; gap: 12px; height: 40px; }
-    .icon { width: 32px; height: 32px; object-fit: contain; flex-shrink: 0; }
-    .name { width: 280px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .track { flex-grow: 1; }
-    .bar { height: 18px; background: #4c78a8; border-radius: 3px; }
-    .value { width: 110px; text-align: right; flex-shrink: 0; font-variant-numeric: tabular-nums; }
-    .header { font-weight: bold; color: #aaa; border-bottom: 1px solid #444; position: sticky; top: 0; background: #1e1e1e; z-index: 1; }
-    .icon-spacer { width: 32px; flex-shrink: 0; }
-</style>
-</head>
-<body>
-<h2>Item scores (log scale)</h2>
-<div class="row header">
-  <div class="icon-spacer"></div>
-  <span class="name">Item name</span>
-  <div class="track"></div>
-  <span class="value">Score</span>
-</div>
-__ROWS__
-</body>
-</html>
-"""
+PAGE_TEMPLATE: str = page.PAGE_CODE
+TRANSITION_LENGTH: float = 0.05
+
+
+Color = tuple[int, int, int]
+
+GRADIENT_COLORS: list[Color] = [
+    (151, 151, 151),
+    (104, 146, 253),
+    (120, 223, 118),
+    (255, 83, 65),
+    (255, 209, 74),
+    (251, 166, 254),
+    (255, 255, 255),
+]
 
 
 def main() -> None:
@@ -45,6 +32,35 @@ def main() -> None:
     output_path: Path = Path("chart.html")
     output_path.write_text(build_page(items), encoding="utf-8")
     webbrowser.open(output_path.resolve().as_uri())
+
+
+def mix_colors(first: Color, second: Color, blend: float) -> str:
+    red, green, blue = (
+        round(start + (end - start) * blend) for start, end in zip(first, second)
+    )
+    return f"rgb({red}, {green}, {blue})"
+
+
+def get_bar_color(fraction: float) -> str:
+    tiers_count: int = len(GRADIENT_COLORS)
+    position: float = fraction * tiers_count
+    tier_index: int = min(int(position), tiers_count - 1)
+    progress: float = position - tier_index
+
+    color: Color = GRADIENT_COLORS[tier_index]
+    half_transition: float = TRANSITION_LENGTH / 2
+    if half_transition == 0:
+        return mix_colors(color, color, 0)
+
+    if tier_index < tiers_count - 1 and progress > 1 - half_transition:
+        blend: float = 0.5 * (progress - (1 - half_transition)) / half_transition
+        return mix_colors(color, GRADIENT_COLORS[tier_index + 1], blend)
+
+    if tier_index > 0 and progress < half_transition:
+        blend = 0.5 * (half_transition - progress) / half_transition
+        return mix_colors(color, GRADIENT_COLORS[tier_index - 1], blend)
+
+    return mix_colors(color, color, 0)
 
 
 def build_page(items: list[data.Item]) -> str:
@@ -60,9 +76,19 @@ def build_page(items: list[data.Item]) -> str:
 
 
 def build_row(
-    item: data.Item, log_value: float, lowest_log: float, highest_log: float
+    item: data.Item,
+    log_value: float,
+    lowest_log: float,
+    highest_log: float,
 ) -> str:
+    log_fraction: float = (log_value - lowest_log) / (highest_log - lowest_log)
+    bar_percent: float = 2 + 98 * log_fraction
+    bar_color: str = get_bar_color(log_fraction)
+
     bar_percent: float = 2 + 98 * (log_value - lowest_log) / (highest_log - lowest_log)
+    bar_color: str = get_bar_color(
+        (log_value - lowest_log) / (highest_log - lowest_log)
+    )
 
     icon_html: str = '<div class="icon"></div>'
     if item.icon:
@@ -73,7 +99,7 @@ def build_row(
         f'<div class="row">'
         f"{icon_html}"
         f'<span class="name">{html.escape(item.pretty_name)}</span>'
-        f'<div class="track"><div class="bar" style="width: {bar_percent:.1f}%"></div></div>'
+        f'<div class="track"><div class="bar" style="width: {bar_percent:.1f}%; background: {bar_color}"></div></div>'
         f'<span class="value">{item.value:,.2f}</span>'
         f"</div>"
     )

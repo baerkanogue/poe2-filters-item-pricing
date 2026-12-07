@@ -1,1 +1,1 @@
-[img](chart_screenshot.png)
+![screenshot](chart_screenshot.png)
