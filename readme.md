@@ -11,7 +11,7 @@ This helps to create items tiers for **loot filter**.
 The script retrieves pricing data for the current trade league from *[poe.ninja](https://poe.ninja)*.  
 Prices are normalized to eliminiate the effects of market-wide price shifts.
 
-During the league, the overall market price level will inflate. This means that looking at an item's displayed price on *[poe.ninja](https://poe.ninja)* or in the in-game **Currency Exchange** does not always give a good picture of its value compared to other items.
+During the league, the overall market price level will inflate. This means that looking at an item's displayed price on *[poe.ninja](https://poe.ninja)* or in the in-game *Currency Exchange* does not always give a good picture of its value compared to other items.
 
 Prices are converted to Divine Orb values and then normalized using an arbitrary score of 1 million for the most expensive item. All other scores are calculated relative to it.
 
