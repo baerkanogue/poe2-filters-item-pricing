@@ -1,6 +1,6 @@
 
 ## Path of Exile 2: Item Pricing
-Evaluate item prices in the [following categories](#evaluated-categories) against Divine Orbs, using data from [poe.ninja](poe.ninja).
+Evaluate item prices in the [following categories](#evaluated-categories) against Divine Orbs, using data from [poe.ninja](https://poe.ninja).
 
 Prices are then normalized to eliminate the effects of broad market-wide price shifts.
 
