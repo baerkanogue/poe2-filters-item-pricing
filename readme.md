@@ -1,6 +1,6 @@
 # Path of Exile 2: Item Pricing for Loot Filters
 
-**Evaluate item prices across [the following categories](#evaluated-categories) against Divine Orbs, using data from *[poe.ninja](https://poe.ninja)*.**
+**Evaluate item prices across [the following categories](#evaluated-categories) against Divine Orbs, using data from *[poe.ninja](https://poe.ninja).**
 
 This helps to create items tiers for **loot filter**.
 
@@ -8,7 +8,7 @@ This helps to create items tiers for **loot filter**.
 
  ## How does it work? 
 
-The script retrieves pricing data for the current trade league from *[poe.ninja](https://poe.ninja)*.  
+The script retrieves pricing data for the current trade league from *[poe.ninja](https://poe.ninja)*'s *[API](https://poe.ninja/docs/api)*.  
 Prices are normalized to eliminiate the effects of market-wide price shifts.
 
 During the league, the overall market price level will inflate. This means that looking at an item's displayed price on *[poe.ninja](https://poe.ninja)* or in the in-game *Currency Exchange* does not always give a good picture of its value compared to other items.
