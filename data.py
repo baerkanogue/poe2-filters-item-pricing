@@ -23,7 +23,19 @@ class Item:
     icon: str | Path | None
 
 
-def get_items_priced() -> list[Item] | None:
+@dataclass
+class Report:
+    items: list[Item]
+    league_name: str
+
+
+@dataclass
+class LeagueInfo:
+    id_name: str
+    pretty_name: str
+
+
+def get_report() -> Report | None:
     global is_cooldown_done
     create_log_dirs()
 
@@ -45,16 +57,18 @@ def get_items_priced() -> list[Item] | None:
         "Verisium",
     ]
 
-    items: list[Item] = get_items(types)
+    league_info: LeagueInfo | None = get_league_info()
+    if not league_info:
+        return
+    items: list[Item] = get_items(league_info.id_name, types)
     items = sort_normalize_and_scale_values(items)
 
     get_icons(items)
 
-    return items
+    return Report(items, league_info.pretty_name)
 
 
-def get_items(types_id: list[str]) -> list[Item]:
-    league_id: str = get_league_id()
+def get_items(league_id: str, types_id: list[str]) -> list[Item]:
     item_values: list[Item] = []
     divine_exchange_rate: dict[str, float] = {}
 
@@ -81,7 +95,7 @@ def get_items(types_id: list[str]) -> list[Item]:
             )
             item_values.append(new_item)
 
-    return item_values
+    return [item for item in item_values if item.value > 0]
 
 
 def sort_normalize_and_scale_values(items: list[Item]) -> list[Item]:
@@ -122,9 +136,9 @@ def get_type_json(league_id: str, type_id: str) -> Any:
     type_etag: str = etags.get(type_id, "")
 
     headers: dict[str, str] = {}
+    headers["User-Agent"] = USER_AGENT
     if type_etag:
         headers["If-None-Match"] = type_etag
-        headers["User-Agent"] = USER_AGENT
 
     type_address: str = (
         f"https://poe.ninja/poe2/api/economy/exchange/current/overview?league={league_id}&type={type_id}"
@@ -134,6 +148,7 @@ def get_type_json(league_id: str, type_id: str) -> Any:
     if not is_cooldown_done:
         if not log_path.exists():
             raise Exception(cooldown_error)
+
         print(f"[COOLDOWN] Fetching {type_id.lower()} info...")
         with open(log_path, "r") as file:
             return json.load(file)
@@ -159,23 +174,22 @@ def get_type_json(league_id: str, type_id: str) -> Any:
         raise error
 
 
-def get_league_id() -> Any:
+def get_league_info() -> LeagueInfo | None:
     etags: dict[str, str] = load_etags()
     league_etag: str = etags.get("Leagues", "")
     leagues_info_address: str = "https://poe.ninja/poe2/api/economy/leagues"
     leagues_log_path = Path("logs", "leagues.log")
 
     headers: dict[str, str] = {}
+    headers["User-Agent"] = USER_AGENT
     if league_etag:
         headers["If-None-Match"] = league_etag
-        headers["User-Agent"] = USER_AGENT
 
     if not is_cooldown_done:
         if not leagues_log_path.exists():
             raise Exception(cooldown_error)
         print(f"[COOLDOWN] Fetching current league info...")
-        with open(leagues_log_path, "r") as file:
-            return json.load(file)[0]["id"]
+        return read_cached_league_info(leagues_log_path)
 
     try:
         response: req.Response = req.get(
@@ -187,8 +201,7 @@ def get_league_id() -> Any:
         response.raise_for_status()
 
         if status_code == 304:
-            with open(leagues_log_path, "r") as file:
-                return json.load(file)[0]["id"]
+            return read_cached_league_info(leagues_log_path)
 
         elif status_code == 200:
             etags["Leagues"] = response.headers.get("ETag", "")
@@ -198,7 +211,9 @@ def get_league_id() -> Any:
             with open(leagues_log_path, "w") as file:
                 file.write(pretty_json(response.json()))
 
-            return response.json()[0]["id"]
+            return LeagueInfo(
+                response.json()[0].get("id"), response.json()[0].get("name")
+            )
 
     except req.HTTPError as error:
         raise (error)
@@ -222,6 +237,12 @@ def load_etags() -> dict[str, str]:
 
 def pretty_json(json_data: Any) -> str:
     return json.dumps(json_data, indent=2)
+
+
+def read_cached_league_info(leagues_log_path: Path) -> LeagueInfo:
+    with open(leagues_log_path, "r") as file:
+        cached_data: Any = json.load(file)
+    return LeagueInfo(cached_data[0].get("id"), cached_data[0].get("name"))
 
 
 def is_in_cooldown() -> bool:
@@ -277,8 +298,8 @@ def get_icons(items: list[Item]) -> None:
             icon_path.write_bytes(response.content)
 
         except req.HTTPError as error:
-            raise error
+            print(f"[ERROR] {error}")
 
 
 if __name__ == "__main__":
-    get_items_priced()
+    get_report()

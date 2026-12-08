@@ -25,12 +25,14 @@ GRADIENT_COLORS: list[Color] = [
 
 
 def main() -> None:
-    items: list[data.Item] | None = data.get_items_priced()
-    if not items:
+    report: data.Report | None = data.get_report()
+    if not report:
         return
+    items: list[data.Item] = report.items
+    league_name: str = report.league_name
 
     output_path: Path = Path("chart.html")
-    output_path.write_text(build_page(items), encoding="utf-8")
+    output_path.write_text(build_page(items, league_name), encoding="utf-8")
     webbrowser.open(output_path.resolve().as_uri())
 
 
@@ -63,7 +65,7 @@ def get_bar_color(fraction: float) -> str:
     return mix_colors(color, color, 0)
 
 
-def build_page(items: list[data.Item]) -> str:
+def build_page(items: list[data.Item], league_name: str) -> str:
     log_values: list[float] = [math.log10(item.value) for item in items]
     lowest_log: float = min(log_values)
     highest_log: float = max(log_values)
@@ -72,7 +74,10 @@ def build_page(items: list[data.Item]) -> str:
         build_row(item, log_value, lowest_log, highest_log)
         for item, log_value in zip(items, log_values)
     ]
-    return PAGE_TEMPLATE.replace("__ROWS__", "\n".join(rows))
+    title: str = f"{html.escape(league_name)} Pricing Chart"
+    return PAGE_TEMPLATE.replace("__TITLE__", title).replace(
+        "__ROWS__", "\n".join(rows)
+    )
 
 
 def build_row(
@@ -81,10 +86,6 @@ def build_row(
     lowest_log: float,
     highest_log: float,
 ) -> str:
-    log_fraction: float = (log_value - lowest_log) / (highest_log - lowest_log)
-    bar_percent: float = 2 + 98 * log_fraction
-    bar_color: str = get_bar_color(log_fraction)
-
     bar_percent: float = 2 + 98 * (log_value - lowest_log) / (highest_log - lowest_log)
     bar_color: str = get_bar_color(
         (log_value - lowest_log) / (highest_log - lowest_log)

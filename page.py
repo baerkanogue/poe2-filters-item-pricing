@@ -18,7 +18,7 @@ PAGE_CODE: str = """<!DOCTYPE html>
 </style>
 </head>
 <body>
-<h2>Pricing Chart</h2>
+<h2>__TITLE__</h2>
 <div class="row header">
   <div class="icon-spacer"></div>
   <span class="name">Item</span>
