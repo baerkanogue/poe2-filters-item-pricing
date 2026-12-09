@@ -1,5 +1,5 @@
-cache/
-cache/*
+.cache/
+.cache/*
 
 etags*
 
