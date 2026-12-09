@@ -7,7 +7,7 @@ from pathlib import Path
 from pprint import pformat
 from dataclasses import dataclass
 
-LOG_TYPES_PATH = Path("logs", "types")
+CACHE_TYPES_PATH = Path(".cache", "types")
 MINUTES_COOLDOWN: int = 5
 USER_AGENT: str = "baerkanogue@gmail.com"
 
@@ -37,7 +37,7 @@ class LeagueInfo:
 
 def get_report() -> Report | None:
     global is_cooldown_done
-    create_log_dirs()
+    create_cache_dirs()
 
     is_cooldown_done = not is_in_cooldown()
 
@@ -81,7 +81,7 @@ def get_items(league_id: str, types_id: list[str]) -> list[Item]:
                 "chaos": type_json["core"]["rates"]["chaos"],
             }
 
-        with open(types_log_path(f"{type_id}"), "w") as file:
+        with open(types_cache_path(f"{type_id}"), "w") as file:
             file.write(pretty_json(type_json))
 
         for index, data in enumerate(type_json["lines"]):
@@ -116,7 +116,7 @@ def sort_normalize_and_scale_values(items: list[Item]) -> list[Item]:
         normalized_value: float = value * NORMALIZE_BIAS / normalize_scale
         res_values[index].value = normalized_value
 
-    with open(Path("logs", "items_objects.log"), "w") as file:
+    with open(Path(".cache", "items_objects"), "w") as file:
         file.write(pformat(res_values, sort_dicts=False))
     return res_values
 
@@ -127,8 +127,8 @@ def convert_div_value(
     return value * exchange_rate[new_type]
 
 
-def types_log_path(log_name: str) -> Path:
-    return Path("logs", "types", f"{log_name.lower()}.log")
+def types_cache_path(cache_name: str) -> Path:
+    return Path(".cache", "types", f"{cache_name.lower()}")
 
 
 def get_type_json(league_id: str, type_id: str) -> Any:
@@ -144,13 +144,13 @@ def get_type_json(league_id: str, type_id: str) -> Any:
         f"https://poe.ninja/poe2/api/economy/exchange/current/overview?league={league_id}&type={type_id}"
     )
 
-    log_path: Path = Path(LOG_TYPES_PATH, f"{type_id.lower()}.log")
+    cache_path: Path = Path(CACHE_TYPES_PATH, f"{type_id.lower()}")
     if not is_cooldown_done:
-        if not log_path.exists():
+        if not cache_path.exists():
             raise Exception(cooldown_error)
 
         print(f"[COOLDOWN] Fetching {type_id.lower()} info...")
-        with open(log_path, "r") as file:
+        with open(cache_path, "r") as file:
             return json.load(file)
 
     try:
@@ -161,12 +161,12 @@ def get_type_json(league_id: str, type_id: str) -> Any:
         response.raise_for_status()
 
         if status_code == 304:
-            with open(Path(LOG_TYPES_PATH, f"{type_id.lower()}.log"), "r") as file:
+            with open(Path(CACHE_TYPES_PATH, f"{type_id.lower()}"), "r") as file:
                 return json.load(file)
 
         elif status_code == 200:
             etags[type_id] = response.headers.get("ETag", "")
-            with open("etags.json", "w") as file:
+            with open(Path(".cache", "etags.json"), "w") as file:
                 file.write(pretty_json(etags))
             return response.json()
 
@@ -178,7 +178,7 @@ def get_league_info() -> LeagueInfo | None:
     etags: dict[str, str] = load_etags()
     league_etag: str = etags.get("Leagues", "")
     leagues_info_address: str = "https://poe.ninja/poe2/api/economy/leagues"
-    leagues_log_path = Path("logs", "leagues.log")
+    leagues_cache_path = Path(".cache", "leagues")
 
     headers: dict[str, str] = {}
     headers["User-Agent"] = USER_AGENT
@@ -186,10 +186,10 @@ def get_league_info() -> LeagueInfo | None:
         headers["If-None-Match"] = league_etag
 
     if not is_cooldown_done:
-        if not leagues_log_path.exists():
+        if not leagues_cache_path.exists():
             raise Exception(cooldown_error)
         print(f"[COOLDOWN] Fetching current league info...")
-        return read_cached_league_info(leagues_log_path)
+        return read_cached_league_info(leagues_cache_path)
 
     try:
         response: req.Response = req.get(
@@ -201,14 +201,14 @@ def get_league_info() -> LeagueInfo | None:
         response.raise_for_status()
 
         if status_code == 304:
-            return read_cached_league_info(leagues_log_path)
+            return read_cached_league_info(leagues_cache_path)
 
         elif status_code == 200:
             etags["Leagues"] = response.headers.get("ETag", "")
-            with open("etags.json", "w") as file:
+            with open(Path(".cache", "etags.json"), "w") as file:
                 file.write(pretty_json(etags))
 
-            with open(leagues_log_path, "w") as file:
+            with open(leagues_cache_path, "w") as file:
                 file.write(pretty_json(response.json()))
 
             return LeagueInfo(
@@ -219,15 +219,15 @@ def get_league_info() -> LeagueInfo | None:
         raise (error)
 
 
-def create_log_dirs() -> None:
-    paths: list[Path] = [LOG_TYPES_PATH, Path("icons")]
+def create_cache_dirs() -> None:
+    paths: list[Path] = [CACHE_TYPES_PATH, Path("icons")]
     for path in paths:
         if not path.exists():
             os.makedirs(path)
 
 
 def load_etags() -> dict[str, str]:
-    etags_path = Path("etags.json")
+    etags_path = Path(".cache", "etags.json")
     if not etags_path.exists():
         return {}
 
@@ -239,24 +239,24 @@ def pretty_json(json_data: Any) -> str:
     return json.dumps(json_data, indent=2)
 
 
-def read_cached_league_info(leagues_log_path: Path) -> LeagueInfo:
-    with open(leagues_log_path, "r") as file:
+def read_cached_league_info(leagues_cache_path: Path) -> LeagueInfo:
+    with open(leagues_cache_path, "r") as file:
         cached_data: Any = json.load(file)
     return LeagueInfo(cached_data[0].get("id"), cached_data[0].get("name"))
 
 
 def is_in_cooldown() -> bool:
     timestamp = time.time()
-    time_log_path = Path("logs", "time.log")
+    time_cache_path = Path(".cache", "time")
     seconds_cooldown: int = MINUTES_COOLDOWN * 60
 
     print(f"[{time.asctime()}] Starting execution...")
-    if not time_log_path.exists():
-        with open(time_log_path, "w") as file:
+    if not time_cache_path.exists():
+        with open(time_cache_path, "w") as file:
             file.write(str(timestamp))
             return False
 
-    with open(time_log_path, "r") as file:
+    with open(time_cache_path, "r") as file:
         last_timestamp: float = float(file.read())
         if (timestamp - last_timestamp < seconds_cooldown) and (
             timestamp - last_timestamp != 0
@@ -270,7 +270,7 @@ def is_in_cooldown() -> bool:
             print(f"ERROR: {error_message}")
             return True
 
-        with open(time_log_path, "w") as file:
+        with open(time_cache_path, "w") as file:
             file.write(str(timestamp))
             return False
 
