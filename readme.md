@@ -1,6 +1,6 @@
 # Path of Exile 2: Item Pricing for Loot Filters
 
-**Evaluate item prices across [the following categories](#evaluated-categories) against Divine Orbs, using data from *[poe.ninja](https://poe.ninja).**
+**Evaluate item prices across [the following categories](#evaluated-categories) against Divine Orbs, using data from *[poe.ninja](https://poe.ninja)*.**
 
 This helps to create items tiers for **loot filter**.
 
